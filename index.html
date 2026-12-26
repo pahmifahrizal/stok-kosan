@@ -159,7 +159,7 @@
 
         <!-- Foto Kemasan -->
         <div class="flex items-center gap-3">
-          <img id="fPhotoPreview" src="https://placehold.co/120x120/f1f5f9/64748b?text=Foto" class="w-20 h-20 rounded-2xl object-cover border border-slate-200 bg-slate-100 shrink-0" />
+          <img id="fPhotoPreview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='16' fill='%23f1f5f9'/%3E%3Cpath d='M28 62l12-14 9 11 9-12 10 15H28z' fill='%2394a3b8'/%3E%3Ccircle cx='36' cy='34' r='6' fill='%2394a3b8'/%3E%3C/svg%3E" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=this.src;" class="w-20 h-20 rounded-2xl object-cover border border-slate-200 bg-slate-100 shrink-0" />
           <div class="flex-1">
             <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer">
               📷 Foto Kemasan
@@ -340,12 +340,12 @@
       document.getElementById('badgeActiveCount').textContent = `${activeFiltered.length} item`;
       document.getElementById('badgeStockCount').textContent = `${stockFiltered.length} produk`;
 
-      const fallbackImg = 'https://placehold.co/96x96/f1f5f9/64748b?text=Item';
+      const fallbackImg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='16' fill='%23f1f5f9'/%3E%3Cpath d='M28 62l12-14 9 11 9-12 10 15H28z' fill='%2394a3b8'/%3E%3Ccircle cx='36' cy='34' r='6' fill='%2394a3b8'/%3E%3C/svg%3E";
 
       document.getElementById('activeList').innerHTML = activeFiltered.length
         ? activeFiltered.map(item => `
           <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex items-center gap-3">
-            <img src="${item.foto || fallbackImg}" onerror="this.src='${fallbackImg}'" class="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0" />
+            <img src="${item.foto || fallbackImg}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${fallbackImg}'" class="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0" />
             <div class="flex-1 min-w-0">
               <p class="font-semibold text-sm text-slate-900 truncate">${item.nama}</p>
               <p class="text-[11px] text-slate-500 mt-0.5">📍 ${item.lokasi} • Exp: <span class="font-medium text-slate-700">${item.exp_date}</span></p>
@@ -364,7 +364,7 @@
       document.getElementById('stockList').innerHTML = stockFiltered.length
         ? stockFiltered.map(item => `
           <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex items-center gap-3">
-            <img src="${item.foto || fallbackImg}" onerror="this.src='${fallbackImg}'" class="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0" />
+            <img src="${item.foto || fallbackImg}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${fallbackImg}'" class="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0" />
             <div class="flex-1 min-w-0">
               <p class="font-semibold text-sm text-slate-900 truncate">${item.nama}</p>
               <p class="text-[11px] text-slate-500 mt-0.5">📍 ${item.lokasi} • Exp dekat: <span class="font-medium text-slate-700">${item.nearest_exp}</span></p>
@@ -437,7 +437,7 @@
       document.getElementById('fBarcode').value = barcode;
       document.getElementById('formBarcodeBadge').textContent = 'Barcode: ' + barcode;
       document.getElementById('knownProductBanner').classList.add('hidden');
-      document.getElementById('fPhotoPreview').src = 'https://placehold.co/120x120/f1f5f9/64748b?text=Foto';
+      document.getElementById('fPhotoPreview').src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='16' fill='%23f1f5f9'/%3E%3Cpath d='M28 62l12-14 9 11 9-12 10 15H28z' fill='%2394a3b8'/%3E%3Ccircle cx='36' cy='34' r='6' fill='%2394a3b8'/%3E%3C/svg%3E";
 
       if (!isDemoMode()) {
         try {
@@ -517,7 +517,7 @@
           appState = json.data;
           renderLists();
           closeFormModal();
-          showToast('Produk berhasil disimpan!');
+          showToast(json.message || 'Produk berhasil disimpan!', Boolean(json.foto_error));
         } else {
           showToast(json.error || 'Gagal menyimpan', true);
         }
