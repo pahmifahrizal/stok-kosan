@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Stok Kosan — FIFO Tracker</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Library Scanner Barcode Kamera HP -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Custom scrollbar tipis */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    #reader video { border-radius: 1rem; object-fit: cover; }
+  </style>
+</head>
+<body class="min-h-screen pb-24">
+
+  <!-- Header Sticky -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200 px-4 py-3">
+    <div class="max-w-lg mx-auto flex items-center justify-between">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight text-slate-900">Stok Kosan</h1>
+        <p class="text-xs text-slate-500">Pemantauan FIFO & Kedaluwarsa</p>
+      </div>
+      <button onclick="loadDashboard()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="Refresh Data">
+        <svg id="refreshIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Konten Utama -->
+  <main class="max-w-lg mx-auto px-4 pt-4 space-y-5">
+
+    <!-- Banner Status API (tampil kalau URL belum diganti) -->
+    <div id="demoBanner" class="hidden rounded-2xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
+      <strong>Mode Simulasi:</strong> Kamu belum menempelkan URL Web App Google Apps Script ke variabel <code>API_URL</code>. Data di bawah hanya contoh sementara.
+    </div>
+
+    <!-- Ringkasan Angka -->
+    <section class="grid grid-cols-3 gap-3">
+      <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm">
+        <p class="text-[11px] font-medium text-slate-500">Sedang Dipakai</p>
+        <p id="statActive" class="text-2xl font-bold text-slate-900 mt-0.5">0</p>
+      </div>
+      <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm">
+        <p class="text-[11px] font-medium text-slate-500">Total Unit Stok</p>
+        <p id="statUnits" class="text-2xl font-bold text-indigo-600 mt-0.5">0</p>
+      </div>
+      <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm">
+        <p class="text-[11px] font-medium text-slate-500">Exp ≤ 7 Hari</p>
+        <p id="statExpSoon" class="text-2xl font-bold text-rose-600 mt-0.5">0</p>
+      </div>
+    </section>
+
+    <!-- Pencarian Cepat -->
+    <div class="relative">
+      <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+      </svg>
+      <input id="searchInput" type="text" oninput="renderLists()" placeholder="Cari nama produk atau lokasi..." class="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+    </div>
+
+    <!-- Section 1: Sedang Dipakai / Dikonsumsi -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          Sedang Dipakai / Dikonsumsi
+        </h2>
+        <span id="badgeActiveCount" class="text-xs font-medium text-slate-500">0 item</span>
+      </div>
+      <div id="activeList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- Section 2: Sisa Stok (FIFO) -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+          Sisa Stok (Urutan FIFO)
+        </h2>
+        <span id="badgeStockCount" class="text-xs font-medium text-slate-500">0 produk</span>
+      </div>
+      <div id="stockList" class="space-y-2.5"></div>
+    </section>
+  </main>
+
+  <!-- Bottom Action Bar -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-3">
+    <div class="max-w-lg mx-auto grid grid-cols-2 gap-3">
+      <button onclick="openScanner('add')" class="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-semibold text-sm py-3 rounded-2xl shadow-sm transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+        Scan Masuk
+      </button>
+      <button onclick="openScanner('finish')" class="flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white font-semibold text-sm py-3 rounded-2xl shadow-sm transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+        Scan Habis
+      </button>
+    </div>
+  </nav>
+
+  <!-- Modal Scanner Barcode -->
+  <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-4 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="scannerTitle" class="font-bold text-slate-900">Scan Barcode</h3>
+          <p id="scannerSub" class="text-xs text-slate-500">Arahkan kamera HP ke barcode produk</p>
+        </div>
+        <button onclick="closeScanner()" class="p-2 rounded-full bg-slate-100 text-slate-600">✕</button>
+      </div>
+
+      <div id="reader" class="w-full overflow-hidden rounded-2xl bg-slate-100 min-h-[240px]"></div>
+
+      <!-- Input Manual (Cadangan kalau barcode rusak/buram) -->
+      <div class="flex gap-2">
+        <input id="manualBarcodeInput" type="text" placeholder="Atau ketik angka barcode manual..." class="flex-1 px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button onclick="submitManualBarcode()" class="px-4 py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-xl">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Form Tambah / Restock Produk -->
+  <div id="formModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-lg text-slate-900">Input Barang Masuk</h3>
+          <p id="formBarcodeBadge" class="text-xs font-mono text-indigo-600"></p>
+        </div>
+        <button onclick="closeFormModal()" class="p-2 rounded-full bg-slate-100 text-slate-600">✕</button>
+      </div>
+
+      <!-- Notif kalau produk sudah dikenal -->
+      <div id="knownProductBanner" class="hidden rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800">
+        ✅ Produk sudah terdaftar! Identitas otomatis terisi. Cukup isi <strong>Tanggal Exp</strong> & <strong>Jumlah</strong>.
+      </div>
+
+      <form id="itemForm" onsubmit="handleSaveItem(event)" class="space-y-3.5">
+        <input type="hidden" id="fBarcode" />
+
+        <!-- Foto Kemasan -->
+        <div class="flex items-center gap-3">
+          <img id="fPhotoPreview" src="https://placehold.co/120x120/f1f5f9/64748b?text=Foto" class="w-20 h-20 rounded-2xl object-cover border border-slate-200 bg-slate-100 shrink-0" />
+          <div class="flex-1">
+            <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer">
+              📷 Foto Kemasan
+              <input id="fPhotoInput" type="file" accept="image/*" capture="environment" onchange="handlePhotoSelected(event)" class="hidden" />
+            </label>
+            <p class="text-[11px] text-slate-400 mt-1">Otomatis dikompres sebelum dikirim ke Google Drive.</p>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Produk *</label>
+          <input id="fNama" type="text" required placeholder="Contoh: Susu UHT Full Cream 1L" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
+            <select id="fKategori" class="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="Makanan">Makanan</option>
+              <option value="Minuman">Minuman</option>
+              <option value="Bumbu">Bumbu</option>
+              <option value="Skincare / Sabun">Skincare / Sabun</option>
+              <option value="Obat">Obat</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Lokasi Simpan</label>
+            <select id="fLokasi" class="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="Kulkas">Kulkas</option>
+              <option value="Freezer">Freezer</option>
+              <option value="Rak Atas">Rak Atas</option>
+              <option value="Rak Bawah">Rak Bawah</option>
+              <option value="Laci Meja">Laci Meja</option>
+              <option value="Kamar Mandi">Kamar Mandi</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Exp *</label>
+            <input id="fExp" type="date" required class="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah (Qty) *</label>
+            <input id="fQty" type="number" min="1" value="1" required class="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+          <input id="fLangsungPakai" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+          <span class="text-xs font-medium text-slate-700">Langsung masukkan ke <strong>"Sedang Dipakai"</strong></span>
+        </label>
+
+        <button id="btnSaveItem" type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-2xl text-sm shadow-sm transition">
+          Simpan ke Stok
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Pakai Stok Berikutnya (Setelah Scan Habis) -->
+  <div id="nextBatchModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-5 text-center space-y-4 shadow-2xl">
+      <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto text-2xl">✅</div>
+      <div>
+        <h3 id="nbTitle" class="font-bold text-slate-900">Ditandai Habis!</h3>
+        <p id="nbDesc" class="text-xs text-slate-500 mt-1"></p>
+      </div>
+      <div class="flex flex-col gap-2">
+        <button id="btnPromoteNext" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm">
+          Ya, Pindah ke Sedang Dipakai
+        </button>
+        <button onclick="closeNextBatchModal()" class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-sm">
+          Nanti Saja
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifikasi -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-medium shadow-lg"></div>
+
+  <script>
+    /**
+     * ============================================================
+     * KONFIGURASI API GOOGLE APPS SCRIPT
+     * Tempel URL Web App hasil Deploy di sini:
+     * ============================================================
+     */
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzzJmjB8JHRFsbPuGs64Vd-dx7zYyh6eQzuRSxrVyNTrgdRwnsepdxXghkVKL3bSUB3/exec';
+
+    // State aplikasi
+    let appState = { active: [], stockSummary: [], stats: { activeCount: 0, totalUnits: 0, expSoonCount: 0 } };
+    let html5QrCode = null;
+    let scannerMode = 'add'; // 'add' | 'finish'
+    let compressedPhotoBase64 = '';
+    let pendingNextBatchId = null;
+
+    // Cek apakah masih mode simulasi
+    const isDemoMode = () => !API_URL || API_URL.includes('GANTI_DENGAN');
+
+    // Data contoh jika API_URL belum dipasang
+    const DEMO_DATA = {
+      active: [
+        { id_batch: 'B-1', barcode: '899276111222', nama: 'Susu UHT Full Cream 1L', kategori: 'Minuman', lokasi: 'Kulkas', exp_date: '2026-12-30', days_left: 4, qty: 1, foto: '' },
+        { id_batch: 'B-2', barcode: '899100210101', nama: 'Kecap Manis Botol', kategori: 'Bumbu', lokasi: 'Rak Atas', exp_date: '2027-04-12', days_left: 107, qty: 1, foto: '' }
+      ],
+      stockSummary: [
+        { barcode: '899276111222', nama: 'Susu UHT Full Cream 1L', kategori: 'Minuman', lokasi: 'Kulkas', total_qty: 2, nearest_exp: '2027-01-15', nearest_days_left: 20, nearest_batch_id: 'B-3', foto: '' },
+        { barcode: '899886620001', nama: 'Mie Instan Goreng', kategori: 'Makanan', lokasi: 'Rak Bawah', total_qty: 5, nearest_exp: '2027-03-01', nearest_days_left: 65, nearest_batch_id: 'B-4', foto: '' }
+      ],
+      stats: { activeCount: 2, stockSkuCount: 2, totalUnits: 9, expSoonCount: 1 }
+    };
+
+    window.onload = () => {
+      if (isDemoMode()) {
+        document.getElementById('demoBanner').classList.remove('hidden');
+      }
+      loadDashboard();
+    };
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed top-16 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl text-xs font-medium shadow-lg transition ${isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`;
+      setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    function getExpiryBadge(days) {
+      if (days < 0) return `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-semibold">Lewat ${Math.abs(days)} hr</span>`;
+      if (days === 0) return `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-semibold">Exp Hari Ini</span>`;
+      if (days <= 7) return `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-semibold">H-${days}</span>`;
+      if (days <= 14) return `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">H-${days}</span>`;
+      return `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-medium">H-${days}</span>`;
+    }
+
+    async function loadDashboard() {
+      const icon = document.getElementById('refreshIcon');
+      icon.classList.add('animate-spin');
+
+      try {
+        if (isDemoMode()) {
+          appState = DEMO_DATA;
+          renderLists();
+          return;
+        }
+        const res = await fetch(`${API_URL}?action=dashboard`);
+        const json = await res.json();
+        if (json.ok) {
+          appState = json.data;
+          renderLists();
+        } else {
+          showToast(json.error || 'Gagal memuat data', true);
+        }
+      } catch (err) {
+        showToast('Koneksi gagal: ' + err.message, true);
+      } finally {
+        icon.classList.remove('animate-spin');
+      }
+    }
+
+    function renderLists() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      document.getElementById('statActive').textContent = appState.stats.activeCount;
+      document.getElementById('statUnits').textContent = appState.stats.totalUnits;
+      document.getElementById('statExpSoon').textContent = appState.stats.expSoonCount;
+
+      const activeFiltered = appState.active.filter(i =>
+        !q || i.nama.toLowerCase().includes(q) || i.lokasi.toLowerCase().includes(q) || i.barcode.includes(q)
+      );
+      const stockFiltered = appState.stockSummary.filter(i =>
+        !q || i.nama.toLowerCase().includes(q) || i.lokasi.toLowerCase().includes(q) || i.barcode.includes(q)
+      );
+
+      document.getElementById('badgeActiveCount').textContent = `${activeFiltered.length} item`;
+      document.getElementById('badgeStockCount').textContent = `${stockFiltered.length} produk`;
+
+      const fallbackImg = 'https://placehold.co/96x96/f1f5f9/64748b?text=Item';
+
+      document.getElementById('activeList').innerHTML = activeFiltered.length
+        ? activeFiltered.map(item => `
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex items-center gap-3">
+            <img src="${item.foto || fallbackImg}" onerror="this.src='${fallbackImg}'" class="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0" />
+            <div class="flex-1 min-w-0">
+              <p class="font-semibold text-sm text-slate-900 truncate">${item.nama}</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">📍 ${item.lokasi} • Exp: <span class="font-medium text-slate-700">${item.exp_date}</span></p>
+              <div class="mt-1.5 flex items-center gap-2">
+                ${getExpiryBadge(item.days_left)}
+                <span class="text-[11px] text-slate-400">Qty: ${item.qty}</span>
+              </div>
+            </div>
+            <button onclick="markAsFinished('${item.barcode}', '${item.id_batch}')" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold shrink-0 transition">
+              Habis
+            </button>
+          </div>
+        `).join('')
+        : `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200">Belum ada barang yang sedang dipakai.</div>`;
+
+      document.getElementById('stockList').innerHTML = stockFiltered.length
+        ? stockFiltered.map(item => `
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex items-center gap-3">
+            <img src="${item.foto || fallbackImg}" onerror="this.src='${fallbackImg}'" class="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0" />
+            <div class="flex-1 min-w-0">
+              <p class="font-semibold text-sm text-slate-900 truncate">${item.nama}</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">📍 ${item.lokasi} • Exp dekat: <span class="font-medium text-slate-700">${item.nearest_exp}</span></p>
+              <div class="mt-1.5 flex items-center gap-2">
+                ${getExpiryBadge(item.nearest_days_left)}
+                <span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">Sisa: ${item.total_qty}</span>
+              </div>
+            </div>
+            <button onclick="promoteToActive('${item.nearest_batch_id}')" class="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold shrink-0 transition">
+              Pakai
+            </button>
+          </div>
+        `).join('')
+        : `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200">Stok kosong. Tekan "Scan Masuk" setelah belanja!</div>`;
+    }
+
+    // ============ SCANNER KAMERA HP ============
+    function openScanner(mode) {
+      scannerMode = mode;
+      document.getElementById('scannerTitle').textContent = mode === 'add' ? 'Scan Barang Masuk' : 'Scan Barang Habis';
+      document.getElementById('scannerSub').textContent = mode === 'add'
+        ? 'Scan barcode belanjaan untuk input/restock'
+        : 'Scan kemasan kosong untuk hapus dari daftar dipakai';
+      document.getElementById('manualBarcodeInput').value = '';
+      document.getElementById('scannerModal').classList.remove('hidden');
+
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode('reader');
+      }
+
+      html5QrCode.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 250, height: 150 } },
+        (decodedText) => {
+          closeScanner();
+          onBarcodeScanned(decodedText.trim());
+        },
+        () => {}
+      ).catch(() => {
+        showToast('Kamera tidak tersedia, silakan ketik manual.', true);
+      });
+    }
+
+    function closeScanner() {
+      document.getElementById('scannerModal').classList.add('hidden');
+      if (html5QrCode && html5QrCode.isScanning) {
+        html5QrCode.stop().catch(() => {});
+      }
+    }
+
+    function submitManualBarcode() {
+      const code = document.getElementById('manualBarcodeInput').value.trim();
+      if (!code) return;
+      closeScanner();
+      onBarcodeScanned(code);
+    }
+
+    async function onBarcodeScanned(barcode) {
+      if (scannerMode === 'add') {
+        await openFormForBarcode(barcode);
+      } else {
+        await markAsFinished(barcode, '');
+      }
+    }
+
+    // ============ FORM INPUT BARANG ============
+    async function openFormForBarcode(barcode) {
+      compressedPhotoBase64 = '';
+      document.getElementById('itemForm').reset();
+      document.getElementById('fBarcode').value = barcode;
+      document.getElementById('formBarcodeBadge').textContent = 'Barcode: ' + barcode;
+      document.getElementById('knownProductBanner').classList.add('hidden');
+      document.getElementById('fPhotoPreview').src = 'https://placehold.co/120x120/f1f5f9/64748b?text=Foto';
+
+      if (!isDemoMode()) {
+        try {
+          const res = await fetch(`${API_URL}?action=lookup&barcode=${encodeURIComponent(barcode)}`);
+          const json = await res.json();
+          if (json.ok && json.data && json.data.exists) {
+            const p = json.data.product;
+            document.getElementById('fNama').value = p.nama || '';
+            document.getElementById('fKategori').value = p.kategori || 'Makanan';
+            document.getElementById('fLokasi').value = p.lokasi_default || 'Kulkas';
+            if (p.foto) document.getElementById('fPhotoPreview').src = p.foto;
+            document.getElementById('knownProductBanner').classList.remove('hidden');
+          }
+        } catch (e) {}
+      }
+
+      document.getElementById('formModal').classList.remove('hidden');
+    }
+
+    function closeFormModal() {
+      document.getElementById('formModal').classList.add('hidden');
+    }
+
+    // Kompres foto di sisi HP biar upload ke Drive super cepat
+    function handlePhotoSelected(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const maxW = 720;
+          const scale = Math.min(1, maxW / img.width);
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          compressedPhotoBase64 = canvas.toDataURL('image/jpeg', 0.72);
+          document.getElementById('fPhotoPreview').src = compressedPhotoBase64;
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function handleSaveItem(event) {
+      event.preventDefault();
+      const btn = document.getElementById('btnSaveItem');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      const payload = {
+        action: 'save_item',
+        barcode: document.getElementById('fBarcode').value.trim(),
+        nama: document.getElementById('fNama').value.trim(),
+        kategori: document.getElementById('fKategori').value,
+        lokasi: document.getElementById('fLokasi').value,
+        exp_date: document.getElementById('fExp').value,
+        qty: Number(document.getElementById('fQty').value) || 1,
+        langsung_pakai: document.getElementById('fLangsungPakai').checked,
+        foto_base64: compressedPhotoBase64
+      };
+
+      try {
+        if (isDemoMode()) {
+          showToast('Simulasi: Produk tersimpan!');
+          closeFormModal();
+          return;
+        }
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (json.ok) {
+          appState = json.data;
+          renderLists();
+          closeFormModal();
+          showToast('Produk berhasil disimpan!');
+        } else {
+          showToast(json.error || 'Gagal menyimpan', true);
+        }
+      } catch (err) {
+        showToast('Error: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Simpan ke Stok';
+      }
+    }
+
+    // ============ BARANG HABIS & SIAP PAKAI BERIKUTNYA ============
+    async function markAsFinished(barcode, idBatch) {
+      try {
+        if (isDemoMode()) {
+          showToast('Simulasi: Produk ditandai habis.');
+          return;
+        }
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'mark_used_up', barcode, id_batch: idBatch })
+        });
+        const json = await res.json();
+        if (!json.ok) {
+          showToast(json.error || 'Gagal memproses', true);
+          return;
+        }
+
+        appState = json.data;
+        renderLists();
+
+        if (json.next_batch) {
+          pendingNextBatchId = json.next_batch.id_batch;
+          document.getElementById('nbTitle').textContent = `${json.product_name} Habis!`;
+          document.getElementById('nbDesc').textContent =
+            `Masih ada stok berikutnya (Exp: ${json.next_batch.exp_date}, lokasi: ${json.next_batch.lokasi}). Mau langsung dipindahkan ke "Sedang Dipakai"?`;
+          document.getElementById('btnPromoteNext').onclick = async () => {
+            await promoteToActive(pendingNextBatchId);
+            closeNextBatchModal();
+          };
+          document.getElementById('nextBatchModal').classList.remove('hidden');
+        } else {
+          showToast(`${json.product_name} ditandai habis. Tidak ada stok tersisa.`);
+        }
+      } catch (err) {
+        showToast('Error: ' + err.message, true);
+      }
+    }
+
+    function closeNextBatchModal() {
+      document.getElementById('nextBatchModal').classList.add('hidden');
+      pendingNextBatchId = null;
+    }
+
+    async function promoteToActive(idBatch) {
+      if (!idBatch) return;
+      try {
+        if (isDemoMode()) {
+          showToast('Simulasi: Stok dipindahkan ke Sedang Dipakai.');
+          return;
+        }
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'start_using', id_batch: idBatch })
+        });
+        const json = await res.json();
+        if (json.ok) {
+          appState = json.data;
+          renderLists();
+          showToast('Siap dipakai! Pindah ke daftar Sedang Dipakai.');
+        } else {
+          showToast(json.error || 'Gagal memindahkan', true);
+        }
+      } catch (err) {
+        showToast('Error: ' + err.message, true);
+      }
+    }
+  </script>
+</body>
+</html>
